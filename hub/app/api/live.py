@@ -20,12 +20,18 @@ async def live_ws(ws: WebSocket) -> None:
     s = get_settings()
     if s.auth_enabled:
         principal = auth.verify_token(ws.query_params.get("token", ""))
+        if principal is not None:
+            from starlette.concurrency import run_in_threadpool
+            principal = await run_in_threadpool(auth.current_principal,principal)
         if principal is None:
             await ws.close(code=4401, reason="unauthorized")
             return
     else:
         principal = auth.Principal("dev", "admin", "cluster", "")
 
+    if not auth.page_policy.allowed('canggu',principal.role,principal.pages,'activity'):
+        await ws.close(code=4403,reason='page permission denied')
+        return
     await hub.add_frontend(ws, principal)
     await ws.send_json({"kind": "hello", "message": "canggu live feed"})
     try:

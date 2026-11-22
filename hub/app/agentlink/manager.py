@@ -221,9 +221,21 @@ class Hub:
 
     async def broadcast_event(self, event: dict[str, Any]) -> None:
         from app.core.scope import event_visible
+        from app.core import auth
+        from app.config import get_settings
+        from starlette.concurrency import run_in_threadpool
 
         dead = []
         for ws, principal in list(self.frontend.items()):
+            if get_settings().auth_enabled:
+                principal = await run_in_threadpool(auth.current_principal,principal)
+                if principal is None or not auth.page_policy.allowed('canggu',principal.role,principal.pages,'activity'):
+                    dead.append(ws)
+                    try:
+                        await ws.close(code=4403,reason='page permission revoked')
+                    except Exception:
+                        pass
+                    continue
             if not event_visible(principal, event):
                 continue
             try:

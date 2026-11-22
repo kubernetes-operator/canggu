@@ -14,6 +14,7 @@ from app.db.models import (
     NamespaceMode,
     RuleConfig,
     User,
+    UserPageGrant,
 )
 from app.db.session import SessionLocal
 from app.schemas import Command, Mode
@@ -60,6 +61,9 @@ def delete_user(username: str) -> None:
     with SessionLocal() as db:
         u = db.get(User, username)
         if u is not None:
+            grant = db.get(UserPageGrant, username)
+            if grant is not None:
+                db.delete(grant)
             db.delete(u)
             db.commit()
 
@@ -67,6 +71,7 @@ def delete_user(username: str) -> None:
 def update_user(
     username: str, *, role: str | None = None, scope_type: str | None = None,
     scope_ref: str | None = None, pw_hash: str | None = None, salt: str | None = None,
+    pages: list[str] | None = None,
 ) -> None:
     with SessionLocal() as db:
         u = db.get(User, username)
@@ -80,16 +85,30 @@ def update_user(
             u.scope_ref = scope_ref
         if pw_hash is not None and salt is not None:
             u.pw_hash, u.salt = pw_hash, salt
+        if pages is not None:
+            grant = db.get(UserPageGrant, username)
+            if grant is None:
+                db.add(UserPageGrant(username=username,pages=pages))
+            else:
+                grant.pages = pages
         db.commit()
+
+
+def get_user_pages(username: str) -> list[str] | None:
+    with SessionLocal() as db:
+        grant = db.get(UserPageGrant,username)
+        return None if grant is None else list(grant.pages)
 
 
 def create_user(
     username: str, pw_hash: str, salt: str, role: str, scope_type: str = "cluster",
-    scope_ref: str = "",
+    scope_ref: str = "", pages: list[str] | None = None,
 ) -> None:
     with SessionLocal() as db:
         db.add(User(username=username, pw_hash=pw_hash, salt=salt, role=role,
                     scope_type=scope_type, scope_ref=scope_ref))
+        if pages is not None:
+            db.add(UserPageGrant(username=username,pages=pages))
         db.commit()
 
 

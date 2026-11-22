@@ -14,7 +14,8 @@ import secrets
 import time
 from dataclasses import dataclass
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
+from app.core import page_policy
 
 from app.config import get_settings
 
@@ -63,6 +64,7 @@ class Principal:
     role: str
     scope_type: str
     scope_ref: str
+    pages: list[str] | None = None
 
     @property
     def is_admin(self) -> bool:
@@ -96,13 +98,53 @@ def _principal_from_header(authorization: str | None) -> Principal | None:
     return verify_token(authorization[7:])
 
 
-def require_user(authorization: str | None = Header(default=None)) -> Principal:
+def current_principal(principal: Principal) -> Principal | None:
+    """계정 삭제/역할·페이지 변경은 기존 토큰에도 즉시 반영한다."""
+    from app.db import crud
+    user = crud.get_user(principal.username)
+    if user is None:
+        return None
+    return Principal(user.username,user.role,user.scope_type,user.scope_ref,crud.get_user_pages(user.username))
+
+
+def required_page(path: str) -> str | None:
+    """HTTP 페이지 권한 매핑. 공유 선택기와 자기 계정 API는 항상 허용한다."""
+    if path.startswith('/api/auth/'):
+        return 'users' if '/users' in path else 'settings'
+    if path.rstrip('/') == '/api/clusters':
+        return None
+    if path.startswith('/api/rules'):
+        return 'operations'
+    if path.startswith('/api/commands'):
+        return 'activity'
+    if '/velero' in path:
+        return 'backup'
+    if '/kubeconfig' in path:
+        return 'access'
+    if path.endswith(('/events','/mode-events')):
+        return 'activity'
+    if '/issues' in path or path.endswith(('/mode','/freeze','/operating')) or '/patch' in path:
+        return 'operations'
+    if path.endswith(('/dashboard','/summary')):
+        return 'overview'
+    if path.endswith(('/namespaces','/namespace-modes','/pods','/workloads','/services','/storage','/routes')):
+        return 'resources'
+    return 'unclassified'
+
+
+def require_user(authorization: str | None = Header(default=None), request: Request = None) -> Principal:
     s = get_settings()
     if not s.auth_enabled:
         return Principal("dev", "admin", "cluster", "")  # dev 우회
     p = _principal_from_header(authorization)
     if p is None:
         raise HTTPException(401, "인증 필요")
+    p = current_principal(p)
+    if p is None:
+        raise HTTPException(401, '계정이 존재하지 않습니다')
+    page = required_page(request.url.path) if request is not None else None
+    if page is not None and not page_policy.allowed('canggu',p.role,p.pages,page):
+        raise HTTPException(403, '이 페이지에 대한 권한이 없습니다')
     return p
 
 

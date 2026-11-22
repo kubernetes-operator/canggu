@@ -84,6 +84,13 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
+class UserPageGrant(Base):
+    """비파괴적 추가 테이블: 기존 계정의 해시/스키마를 바꾸지 않는다."""
+    __tablename__ = 'user_page_grants'
+    username: Mapped[str] = mapped_column(String(128), ForeignKey("users.username",ondelete="CASCADE"), primary_key=True)
+    pages: Mapped[list] = mapped_column(JSON, default=list)
+
+
 class RuleConfig(Base):
     """자동조정 규칙 런타임 설정. enabled=이슈 생성 여부, auto_apply=자동 적용 오버라이드."""
 
