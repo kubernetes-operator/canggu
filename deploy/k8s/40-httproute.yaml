@@ -1,4 +1,5 @@
-# test2.studiobasa.com/operating/ 를 canggu-hub 로 라우팅.
+# <도메인>/operating/ 를 canggu-hub 로 라우팅. 기본 도메인은 canggu.cloud.local.
+# 실제 도메인은 이 파일이 아니라 ArgoCD Application 의 kustomize patches 로 덮어쓴다(deploy/argocd/application.yaml 참고).
 # 기존 default/gateway (nginx) 공유 패턴을 따른다.
 #  - /operating (정확) → 302 로 /operating/ 로 리다이렉트 (trailing slash 보정)
 #  - /operating/* → prefix 를 / 로 rewrite 후 canggu-hub:8000 으로 전달
@@ -10,7 +11,7 @@ metadata:
   namespace: canggu-system
 spec:
   hostnames:
-    - test2.studiobasa.com
+    - canggu.cloud.local
   parentRefs:
     - { group: gateway.networking.k8s.io, kind: Gateway, name: gateway, namespace: default, sectionName: http }
     - { group: gateway.networking.k8s.io, kind: Gateway, name: gateway, namespace: default, sectionName: https }

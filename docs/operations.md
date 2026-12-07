@@ -1,6 +1,6 @@
 # canggu 운영 가이드
 
-웹: `https://<gateway-host>/operating/` (예: https://test2.studiobasa.com/operating/)
+웹: `https://<gateway-host>/operating/` (기본 도메인 `canggu.cloud.local`, 실제 도메인은 ArgoCD Application 의 kustomize patches 로 지정)
 
 ## 배포 (GitOps / ArgoCD)
 

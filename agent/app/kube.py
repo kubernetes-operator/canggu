@@ -71,10 +71,10 @@ def _mock_snapshot(cluster_id: str, generation: int) -> dict:
         ],
         "routes": [
             {"namespace": "team-a", "httproute": "api-route", "gateway": "gateway",
-             "hostname": "demo.example.com", "path": "/api",
+             "hostname": "canggu.cloud.local", "path": "/api",
              "backend_service": "api", "backend_port": 80, "weight": 1},
             {"namespace": "team-b", "httproute": "worker-route", "gateway": "gateway",
-             "hostname": "demo.example.com", "path": "/worker",
+             "hostname": "canggu.cloud.local", "path": "/worker",
              "backend_service": "worker", "backend_port": 8080, "weight": 1},
         ],
         "events": [

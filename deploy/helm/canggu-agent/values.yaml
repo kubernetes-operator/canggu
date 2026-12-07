@@ -8,7 +8,9 @@ clusterId: "prod-cluster-1"
 
 hub:
   # hub 의 WebSocket(Phase 0) 또는 gRPC(Phase 1+) 엔드포인트.
-  url: "wss://canggu.example.com/agentlink/ws"
+  # 같은 클러스터: 서비스 이름으로 직접 연결(기본값). 다른 클러스터에서 붙을 때만 외부 주소로 바꾼다.
+  #   예) wss://canggu.cloud.local/agentlink/ws  ← 실제 사용 시 본인 도메인으로
+  url: "ws://canggu-hub.canggu-system.svc.cluster.local:8000/agentlink/ws"
   # 부트스트랩 토큰은 외부 Secret 으로 주입 (차트에 넣지 말 것).
   existingSecret: canggu-agent-secret
 

@@ -38,7 +38,7 @@ spec:
             - name: CANGGU_WEB_DIST
               value: /app/web_dist
             - name: CANGGU_CORS_ORIGINS
-              value: https://test2.studiobasa.com
+              value: https://canggu.cloud.local   # 웹은 같은 출처로 서빙되므로 보통 불필요. 도메인 변경 시 함께 덮어씀
             - name: CANGGU_AGENT_SHARED_TOKEN
               valueFrom:
                 secretKeyRef: { name: canggu-secrets, key: agentToken }

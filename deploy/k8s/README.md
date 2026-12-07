@@ -1,6 +1,6 @@
 # canggu k8s 배포
 
-`test2.studiobasa.com/operating/` 로 서빙되며 `registry.local.cloud:5000` 이미지를 사용한다.
+`<도메인>/operating/` 으로 서빙되며(기본 `canggu.cloud.local`, 실제 도메인은 `deploy/argocd/application.yaml` 의 patches 로 덮어씀) `registry.local.cloud:5000` 이미지를 사용한다.
 hub 단일 서비스가 API·WebSocket·웹 SPA 를 모두 서빙한다(gateway 가 `/operating/` prefix strip).
 
 ## 1) 이미지 빌드 & 푸시 (레포 루트에서)
@@ -41,10 +41,10 @@ kubectl apply -f deploy/argocd/application.yaml
 ```bash
 kubectl -n canggu-system get pods,svc,httproute
 kubectl -n canggu-system logs deploy/canggu-agent   # hub 접속 로그
-curl -sk https://test2.studiobasa.com/operating/healthz
+curl -sk https://<도메인>/operating/healthz
 ```
 
-브라우저: <https://test2.studiobasa.com/operating/>
+브라우저: `https://<도메인>/operating/`
 
 ## 비고
 - DB 는 sqlite(NFS PVC, 단일 replica). Postgres 전환은 `CANGGU_DATABASE_URL` 변경.
