@@ -1,3 +1,4 @@
+import { firstLogin } from "./first-login";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   api, BASE, clearToken, Cluster, Command, getToken, Issue, K8sEvent, Me, OpContainer, Operating,
@@ -11,6 +12,15 @@ type EditState = {
   ns: string; kind: string; name: string; container: string;
   reqCpu: string; reqMem: string; limCpu: string; limMem: string;
 };
+
+async function checkedUser() {
+  const session = await api.session();
+  if (session.mustChangePassword) {
+    firstLogin(api.firstChange, () => { clearToken(); location.reload(); });
+    return null;
+  }
+  return api.me();
+}
 
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -50,7 +60,7 @@ export default function App() {
     const onUnauth = () => setMe(null);
     window.addEventListener("canggu-unauth", onUnauth);
     if (getToken()) {
-      api.me().then(setMe).catch(() => clearToken()).finally(() => setAuthReady(true));
+      checkedUser().then(setMe).catch(() => clearToken()).finally(() => setAuthReady(true));
     } else {
       setAuthReady(true);
     }
@@ -544,8 +554,10 @@ export default function App() {
           </table>
         </Panel>
 
-        <AccessPanel cluster={selected} namespaces={namespaces} isAdmin={!!isAdmin} />
-        <VeleroPanel cluster={selected} namespaces={namespaces} isAdmin={!!isAdmin} />
+        {cluster && <>
+          <AccessPanel key={cluster.id} cluster={cluster.id} namespaces={namespaces} isAdmin={!!isAdmin} />
+          <VeleroPanel key={cluster.id + "-velero"} cluster={cluster.id} namespaces={namespaces} isAdmin={!!isAdmin} />
+        </>}
         <RulesPanel isAdmin={!!isAdmin} />
         <UsersPanel isAdmin={!!isAdmin} clusterId={selected} />
         <ModeHistoryPanel isAdmin={!!isAdmin} clusterId={selected} />
@@ -634,7 +646,8 @@ function Login({ onLogin }: { onLogin: (me: Me) => void }) {
     try {
       const r = await api.login(u, p);
       setToken(r.token);
-      onLogin(r.user);
+      const user = await checkedUser();
+      if (user) onLogin(user);
     } catch {
       setErr("로그인 실패 — 아이디/비밀번호를 확인하세요");
     } finally {

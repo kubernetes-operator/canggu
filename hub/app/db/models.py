@@ -128,3 +128,9 @@ class ModeEvent(Base):
     new_mode: Mapped[str] = mapped_column(String(16), default="")
     changed_by: Mapped[str] = mapped_column(String(128), default="system")
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class FirstLogin(Base):
+    __tablename__ = 'ws_first_login'
+    username: Mapped[str] = mapped_column(String(128), primary_key=True)
+    pending: Mapped[bool] = mapped_column(default=True)

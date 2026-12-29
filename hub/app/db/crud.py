@@ -14,7 +14,7 @@ from app.db.models import (
     NamespaceMode,
     RuleConfig,
     User,
-    UserPageGrant,
+    UserPageGrant, FirstLogin,
 )
 from app.db.session import SessionLocal
 from app.schemas import Command, Mode
@@ -64,6 +64,9 @@ def delete_user(username: str) -> None:
             grant = db.get(UserPageGrant, username)
             if grant is not None:
                 db.delete(grant)
+            state = db.get(FirstLogin, username)
+            if state is not None:
+                db.delete(state)
             db.delete(u)
             db.commit()
 
@@ -105,6 +108,7 @@ def create_user(
     scope_ref: str = "", pages: list[str] | None = None,
 ) -> None:
     with SessionLocal() as db:
+        db.add(FirstLogin(username=username, pending=True))
         db.add(User(username=username, pw_hash=pw_hash, salt=salt, role=role,
                     scope_type=scope_type, scope_ref=scope_ref))
         if pages is not None:
@@ -387,3 +391,20 @@ def recent_commands(cluster_id: str | None, limit: int = 100) -> list[CommandAud
         if cluster_id:
             stmt = stmt.where(CommandAudit.cluster_id == cluster_id)
         return list(db.scalars(stmt))
+
+
+def first_login(username):
+    with SessionLocal() as db:
+        return db.get(FirstLogin, username)
+
+
+def replace_password(username, previous, password_hash, salt):
+    from sqlalchemy import update
+    with SessionLocal() as db:
+        changed = db.execute(update(User).where(User.username == username, User.pw_hash == previous)
+                             .values(pw_hash=password_hash, salt=salt))
+        if changed.rowcount != 1:
+            return False
+        db.merge(FirstLogin(username=username, pending=False))
+        db.commit()
+        return True

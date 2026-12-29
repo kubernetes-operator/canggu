@@ -44,10 +44,11 @@ def _b64d(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
-def create_token(username: str, role: str, scope_type: str, scope_ref: str) -> str:
+def create_token(username: str, role: str, scope_type: str, scope_ref: str, salt: str = '') -> str:
     s = get_settings()
     payload = {
         "sub": username,
+        "revision": hashlib.sha256(salt.encode()).hexdigest() if salt else "",
         "role": role,
         "scope_type": scope_type,
         "scope_ref": scope_ref,
@@ -65,6 +66,8 @@ class Principal:
     scope_type: str
     scope_ref: str
     pages: list[str] | None = None
+    revision: str = ""
+    pending: bool = False
 
     @property
     def is_admin(self) -> bool:
@@ -83,6 +86,7 @@ def verify_token(token: str) -> Principal | None:
             return None
         return Principal(
             username=payload["sub"],
+            revision=payload.get("revision", ""),
             role=payload.get("role", "viewer"),
             scope_type=payload.get("scope_type", "cluster"),
             scope_ref=payload.get("scope_ref", ""),
@@ -101,10 +105,15 @@ def _principal_from_header(authorization: str | None) -> Principal | None:
 def current_principal(principal: Principal) -> Principal | None:
     """계정 삭제/역할·페이지 변경은 기존 토큰에도 즉시 반영한다."""
     from app.db import crud
+    state = crud.first_login(principal.username)
     user = crud.get_user(principal.username)
     if user is None:
         return None
-    return Principal(user.username,user.role,user.scope_type,user.scope_ref,crud.get_user_pages(user.username))
+    if state or principal.revision:
+        if principal.revision != hashlib.sha256(user.salt.encode()).hexdigest():
+            return None
+    return Principal(user.username,user.role,user.scope_type,user.scope_ref,crud.get_user_pages(user.username),
+                     principal.revision, bool(state and state.pending))
 
 
 def required_page(path: str) -> str | None:
@@ -142,6 +151,10 @@ def require_user(authorization: str | None = Header(default=None), request: Requ
     p = current_principal(p)
     if p is None:
         raise HTTPException(401, '계정이 존재하지 않습니다')
+    if p.pending and (request is None or (request.method,request.url.path) not in {
+        ('GET','/api/auth/ui/session'), ('POST','/api/auth/ui/password')
+    }):
+        raise HTTPException(403, 'PASSWORD_CHANGE_REQUIRED')
     page = required_page(request.url.path) if request is not None else None
     if page is not None and not page_policy.allowed('canggu',p.role,p.pages,page):
         raise HTTPException(403, '이 페이지에 대한 권한이 없습니다')

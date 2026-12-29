@@ -29,7 +29,7 @@ async def live_ws(ws: WebSocket) -> None:
     else:
         principal = auth.Principal("dev", "admin", "cluster", "")
 
-    if not auth.page_policy.allowed('canggu',principal.role,principal.pages,'activity'):
+    if principal.pending or not auth.page_policy.allowed('canggu',principal.role,principal.pages,'activity'):
         await ws.close(code=4403,reason='page permission denied')
         return
     await hub.add_frontend(ws, principal)

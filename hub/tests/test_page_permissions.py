@@ -27,7 +27,10 @@ def setup(monkeypatch):
     monkeypatch.setattr(session,'engine',engine)
     monkeypatch.setattr(auth,'get_settings',lambda:SimpleNamespace(auth_enabled=True,jwt_secret='page-test-only',session_ttl_seconds=3600))
     for username,role in [('owner','admin'),('reader','viewer')]:
-        salt=auth.make_salt();crud.create_user(username,auth.hash_password('current-test-123',salt),salt,role)
+        salt=auth.make_salt()
+        with factory() as db:
+            db.add(User(username=username,pw_hash=auth.hash_password('current-test-123',salt),salt=salt,role=role))
+            db.commit()
     app=FastAPI();app.include_router(routes.router);app.include_router(live.router)
     @app.get('/api/clusters/demo/pods')
     def pods(p=Depends(auth.require_user)):
@@ -48,7 +51,14 @@ def test_create_explicit_pages_and_enforce_http(setup):
     client,factory,token=setup
     response=client.post('/api/auth/users',headers=headers(token('owner','admin')),json={'username':'limited','password':'new-test-123','role':'viewer','pages':['resources']})
     assert response.status_code==200,response.text
-    user_token=token('limited','viewer')
+    def sign_in(password):
+        return client.post('/api/auth/login',json={'username':'limited','password':password}).json()['token']
+    pending=sign_in('new-test-123')
+    assert client.get('/api/clusters/demo/pods',headers=headers(pending)).status_code==403
+    assert client.post('/api/auth/ui/password',headers=headers(pending),json={
+        'current_password':'new-test-123','new_password':'changed-test-123','confirm_password':'changed-test-123'}).status_code==200
+    assert client.get('/api/clusters/demo/pods',headers=headers(pending)).status_code==401
+    user_token=sign_in('changed-test-123')
     assert client.get('/api/clusters/demo/pods',headers=headers(user_token)).status_code==200
     assert client.get('/api/clusters/demo/events',headers=headers(user_token)).status_code==403
     assert client.get('/api/auth/users',headers=headers(user_token)).status_code==403

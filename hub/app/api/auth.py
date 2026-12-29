@@ -22,7 +22,7 @@ async def login(body: LoginBody) -> dict:
     user = await run_in_threadpool(crud.get_user, body.username)
     if user is None or not auth.verify_password(body.password, user.salt, user.pw_hash):
         raise HTTPException(401, "아이디 또는 비밀번호가 올바르지 않습니다")
-    token = auth.create_token(user.username, user.role, user.scope_type, user.scope_ref)
+    token = auth.create_token(user.username, user.role, user.scope_type, user.scope_ref, user.salt)
     return {
         "token": token,
         "user": {
@@ -44,16 +44,17 @@ async def change_password(
     body: ChangePasswordBody, principal: auth.Principal = Depends(auth.require_user)
 ) -> dict:
     """로그인 사용자 본인 비밀번호 변경(현재 비밀번호 확인 후)."""
+    if body.old_password == body.new_password or (principal.pending and len(body.new_password)<8):
+        raise HTTPException(400,'8자 이상의 다른 비밀번호를 사용하세요')
     if len(body.new_password) < 6:
         raise HTTPException(400, "새 비밀번호는 6자 이상이어야 합니다")
     user = await run_in_threadpool(crud.get_user, principal.username)
     if user is None or not auth.verify_password(body.old_password, user.salt, user.pw_hash):
         raise HTTPException(403, "현재 비밀번호가 올바르지 않습니다")
     salt = auth.make_salt()
-    await run_in_threadpool(
-        crud.update_user, principal.username,
-        pw_hash=auth.hash_password(body.new_password, salt), salt=salt,
-    )
+    if not await run_in_threadpool(crud.replace_password, principal.username, user.pw_hash,
+                                   auth.hash_password(body.new_password,salt),salt):
+        raise HTTPException(409,'비밀번호가 이미 변경되었습니다')
     return {"ok": True}
 
 
@@ -161,6 +162,8 @@ async def delete_user(
 
 @router.get('/ui/session')
 async def ui_session(principal: auth.Principal = Depends(auth.require_user)) -> dict:
+    if principal.pending:
+        return {'username':principal.username,'mustChangePassword':True}
     return {'username':principal.username,'role':principal.role,
             'pages':page_policy.effective('canggu',principal.role,principal.pages),
             'availablePages':page_policy.PAGES['canggu'],

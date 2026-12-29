@@ -232,6 +232,8 @@ export type Me = { username: string; role: string; scope_type: string; scope_ref
 export const api = {
   login: (username: string, password: string) =>
     post("api/auth/login", { username, password }) as Promise<{ token: string; user: Me }>,
+  session: () => get('api/auth/ui/session') as Promise<{mustChangePassword?:boolean}>,
+  firstChange: (body: Record<string,string>) => post('api/auth/ui/password',body),
   me: () => get("api/auth/me") as Promise<Me>,
   changePassword: (old_password: string, new_password: string) =>
     post("api/auth/change-password", { old_password, new_password }),
