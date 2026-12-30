@@ -1,25 +1,30 @@
-# canggu · AGENTS.md
+# canggu — 에이전트 규칙
 
-<!-- ai-standard:2026-12-22 -->
-## 공통 개발 표준 및 후속 작업 (2026-12-22)
+공통 규칙은 `/ai/AGENTS.md`(= `/ai/CLAUDE.md`)를 따른다. 이 파일에는 이 프로젝트에만 해당하는 내용만 적는다.
 
-경로는 /ai/canggu이다. 과거 문서의 초기화·배포 절차와 차이가 있으면 아래 내용을 신규 개발 목표로 삼되 기존 운영 설정은 유지한다. 상세 기준은 /ai/DEVELOPMENT-STANDARD.md, 조사 근거는 /ai/PROJECT-GAP-ANALYSIS.md를 참조한다.
+- 소유/프로필: company / k8s-app (별칭 canggu-auto)
+- 목적: 멀티클러스터 이상 탐지·조치 자동화. 각 클러스터의 agent가 텔레메트리를 보내고 중앙 hub가 분석·제안·(승인 또는 자동) 조치한다.
+- 상세 문서: [architecture](docs/architecture.md) · [operations](docs/operations.md) · [rbac-model](docs/rbac-model.md) · [remediation-rules](docs/remediation-rules.md)
 
-- 개발 파일은 /ai 아래 해당 프로젝트의 기존 경로에서 관리한다. 별칭·remote를 대조해 중복 체크아웃을 만들지 않는다.
-- Kubernetes 배포 단위에 Helm Chart와 환경별 values를 제공한다. 추가 구성과 일반 앱은 Argo CD로 관리하고 Chart·values·Application·ApplicationSet 등 배포 원본은 Gitea에서 버전 관리한다.
-- 접근이 제한된 초기 설정 환경에서만 신규 로컬 관리자를 공통 초기 정책에 따라 생성한다. 기존 계정·비밀번호를 재설정하지 않는다. 최초 로그인 시 변경을 강제하고 완료 전 일반 화면 및 업무 API를 서버에서 차단한다. 외부 IdP 전용 서비스에 별도 로컬 계정을 만들지 않는다.
-- 웹은 /ai/web-standard의 메뉴·로그인·로그아웃·계정 관리·비밀번호 변경·테마를 재사용한다. 공통 기능을 개별 구현하거나 생성물을 직접 수정하지 않는다.
-- 실제 인증정보는 문서·소스·로그·values에 남기지 않는다. 기존 이력과 보안 제약을 유지한다. 이 표준은 배포나 계정 변경의 실행 승인이 아니다.
+## 불변조건
+- 자동조정은 언제든 멈출 수 있어야 한다: 클러스터/네임스페이스별 OBSERVE↔ACTIVE(유효 모드 = min(cluster, ns)), 전역 freeze kill-switch, ACTIVE 자동 복귀(`CANGGU_MODE_ACTIVE_MAX_SECONDS`).
+- 공용 `admin`으로 ACTIVE 전환은 거부한다(`CANGGU_MODE_ACTIVE_REQUIRE_PERSONAL=true` 기본). 모든 모드 변경·조치는 감사 원장에 남긴다.
+- 리소스 변경은 적용 전 dry-run admission과 `expected_resource_version` 검증을 거친다. 쿨다운·`max_actions_per_window`·hysteresis·플래핑 브레이커로 blast radius를 억제한다. 메트릭이 stale·부재면 자동 조치하지 않는다(fail-safe).
+- 자동 적용 제외: GitOps(ArgoCD·Flux) 관리 리소스, StatefulSet(수동만), DaemonSet(진단 전용). 이 제외를 약화하지 않는다.
+- agent SA는 최소 verb, read/mutate SA 분리. 적용 직전에 mode와 scope를 다시 검증한다.
+- 웹 RBAC: admin/viewer × cluster/namespace 범위. 자기 자신·마지막 admin 삭제/강등은 막는다.
+- 최초 로그인: Hub가 클러스터 관리 API와 실시간 WebSocket을 함께 막는다. 변경 후 새 세션에서만 상세 패널이 열린다. 이 변경은 Hub 이미지에 포함하고 Agent는 그대로 둔다.
+- 공통 UI·`hub/app/core/page_policy.py`는 web-standard 생성물이다. 직접 고치지 않는다.
 
-### 현재 구현과 미완료 작업
+## 작업 범위와 금지
+- **실제 도메인을 저장소에 커밋하지 않는다.** 저장소 기본값은 `canggu.cloud.local`, 실제 도메인은 클러스터의 Argo CD Application patches에만 둔다. mock 데이터는 예약 도메인(`demo.example.com`)만 쓴다.
+- `canggu-secrets`(agentToken·jwtSecret·adminPassword)는 git 밖에서 사용자가 1회 부트스트랩한다. 에이전트는 생성·조회하지 않는다.
+- **`canggu-platform` 브랜치는 Argo CD 배포 원본이다**(`deploy/argocd/application.yaml` targetRevision, prune+selfHeal 자동 동기화). 이 브랜치로의 push·병합은 곧 랩 배포이므로 건별 승인을 받는다. `deploy/k8s/kustomization.yaml`의 `images.newTag` 변경도 같다.
+- 클러스터 리소스를 직접 `kubectl apply`/이미지 수정하지 않는다(selfHeal로 되돌려진다). 변경은 git을 통해서만 한다.
+- 버전 규칙: 배포 태그 = 이미지 태그 = 표시 버전(hub `/healthz`의 version·revision). Makefile이 `--build-arg VERSION/REVISION`을 넣는다.
+  - 예외: web-standard `release-web.py`가 만든 커밋 해시 태그(예: `ws-login-…`)는 다음 정식 릴리스에서 semver로 복귀.
 
-멀티클러스터 이상 탐지·조치 자동화 — Hub·Agent 수집, 범위별 권한, 승인·자동 조치 및 규칙 설정. 초기 자동 운영에서 런타임 규칙·공통 권한·환경별 도메인 분리로 확대.
-
-Helm 부분 적용 · Argo CD 자동 동기화 · Gitea 미적용 · 최초 로그인 변경 강제 구현 · Web Standard 적용 완료
-
-- [ ] Hub·Agent 차트를 기존 Kustomize의 RBAC·라우팅과 대조한다. 변경 전 승인·자동조정 설정 API 거부를 검사한다.
-- [x] 신규 로컬 계정의 변경 의무, 변경 전 접근 차단, 변경 후 재로그인을 격리 환경에서 검증했다.
-- [ ] deploy/helm에서 앱 차트를 완성하고 환경별 렌더 결과와 기존 배포의 동등성을 검사한다.
-- [ ] 승인된 Gitea에 배포 원본을 버전 관리하고 deploy/argocd의 소스·revision·values를 연결해 렌더 및 동기화 차이를 검증한다.
-- [ ] 공통 UI 갱신 후 계정·페이지 권한 및 테마 회귀를 확인한다.
-<!-- /ai-standard -->
+## 구조와 명령
+- 검증: `make test` (hub·agent pytest)
+- 배포: 현재 Kustomize `deploy/k8s` + Argo CD(Application `canggu`, 네임스페이스 `canggu-system`). 목표는 Helm(`deploy/helm/canggu-hub`, `deploy/helm/canggu-agent`) 일원화.
+  - 이력(초기 범위: `make deploy` = `kubectl apply -k deploy/k8s` 직접 배포, 현재는 Argo CD 동기화로 대체).

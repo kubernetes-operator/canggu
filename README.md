@@ -111,35 +111,14 @@ kubectl apply -f deploy/argocd/application.yaml
 
 요구 기능 10/10 + 자동조정 엔진 + 인증·per-namespace RBAC + Prometheus p95 + 헬스 대시보드 + 운영 안전장치(preflight · liveness · stale) 구현 완료. 테스트: hub 27 / agent 16. 로드맵·상태 상세는 [docs/architecture.md](docs/architecture.md).
 
+## 최초 로그인
 
-<!-- ai-standard:2026-12-22 -->
-## 최초 로그인과 개발 기준
-
-Hub가 클러스터 관리 API와 실시간 WebSocket 연결을 함께 제한한다. 변경 후 새 세션으로 클러스터를 선택해야 상세 패널이 열린다. 이 변경은 Hub 이미지에 포함하며 Agent는 그대로 유지한다.
-
-비밀번호 변경 전에는 일반 화면을 열 수 없고 보호된 업무 API는 HTTP 403을 반환한다. 새로고침하거나 로그아웃해도 변경 의무는 유지된다. 변경이 끝나면 새 비밀번호로 다시 로그인한다. 기존 사용자의 비밀번호는 유지한다.
+Hub가 클러스터 관리 API와 실시간 WebSocket 연결을 함께 제한한다. 비밀번호 변경 전에는 일반 화면을 열 수 없고 보호된 업무 API는 HTTP 403을 반환한다. 새로고침하거나 로그아웃해도 변경 의무는 유지되며, 변경 후 새 비밀번호로 다시 로그인하고 새 세션으로 클러스터를 선택해야 상세 패널이 열린다. 기존 사용자의 비밀번호는 유지한다. 이 변경은 Hub 이미지에 포함하며 Agent는 그대로 유지한다.
 
 격리 환경에서 `bash /ai/web-standard/tests/first_login_services/run.sh`로 접근 제한을 점검한다. 브라우저 회귀 검사에는 같은 디렉터리의 `browser_e2e.cjs`를 사용한다.
 
-### 개발 기준
+## 개발 규칙
 
-개발 경로는 `/ai/canggu`이다. 과거 문서의 초기화·배포 절차와 차이가 있으면 아래 내용을 신규 개발 목표로 삼되 기존 운영 설정은 유지한다. 상세 기준은 /ai/DEVELOPMENT-STANDARD.md, 조사 근거는 /ai/PROJECT-GAP-ANALYSIS.md를 참조한다.
-
-- 개발 파일은 /ai 아래 해당 프로젝트의 기존 경로에서 관리한다. 별칭·remote를 대조해 중복 체크아웃을 만들지 않는다.
-- Kubernetes 배포 단위에 Helm Chart와 환경별 values를 제공한다. 추가 구성과 일반 앱은 Argo CD로 관리하고 Chart·values·Application·ApplicationSet 등 배포 원본은 Gitea에서 버전 관리한다.
-- 접근이 제한된 초기 설정 환경에서만 신규 로컬 관리자를 공통 초기 정책에 따라 생성한다. 기존 계정·비밀번호를 재설정하지 않는다. 최초 로그인 시 변경을 강제하고 완료 전 일반 화면 및 업무 API를 서버에서 차단한다. 외부 IdP 전용 서비스에 별도 로컬 계정을 만들지 않는다.
-- 웹은 /ai/web-standard의 메뉴·로그인·로그아웃·계정 관리·비밀번호 변경·테마를 재사용한다. 공통 기능을 개별 구현하거나 생성물을 직접 수정하지 않는다.
-- 실제 인증정보는 문서·소스·로그·values에 남기지 않는다. 기존 이력과 보안 제약을 유지한다. 이 표준은 배포나 계정 변경의 실행 승인이 아니다.
-
-### 현재 구현과 미완료 작업
-
-멀티클러스터 이상 탐지·조치 자동화 — Hub·Agent 수집, 범위별 권한, 승인·자동 조치 및 규칙 설정. 초기 자동 운영에서 런타임 규칙·공통 권한·환경별 도메인 분리로 확대.
-
-Helm 부분 적용 · Argo CD 자동 동기화 · Gitea 미적용 · 최초 로그인 변경 강제 구현 · Web Standard 적용 완료
-
-- [ ] Hub·Agent 차트를 기존 Kustomize의 RBAC·라우팅과 대조한다. 변경 전 승인·자동조정 설정 API 거부를 검사한다.
-- [x] 신규 로컬 계정의 변경 의무, 변경 전 접근 차단, 변경 후 재로그인을 격리 환경에서 검증했다.
-- [ ] deploy/helm에서 앱 차트를 완성하고 환경별 렌더 결과와 기존 배포의 동등성을 검사한다.
-- [ ] 승인된 Gitea에 배포 원본을 버전 관리하고 deploy/argocd의 소스·revision·values를 연결해 렌더 및 동기화 차이를 검증한다.
-- [ ] 공통 UI 갱신 후 계정·페이지 권한 및 테마 회귀를 확인한다.
-<!-- /ai-standard -->
+- 프로젝트 규칙: [AGENTS.md](AGENTS.md)
+- 현재 상태·다음 작업: [docs/STATUS.md](docs/STATUS.md)
+- 공통 규칙: [/ai/CLAUDE.md](/ai/CLAUDE.md)

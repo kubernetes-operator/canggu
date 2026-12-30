@@ -37,3 +37,8 @@ data/
 .idea/
 .vscode/
 .DS_Store
+
+# Claude 로컬 파일
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+.claude/*.local.md
